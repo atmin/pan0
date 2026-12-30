@@ -20,5 +20,6 @@ export interface TextureLoadedDetail {
 export interface PanOhEvents {
   textureLoaded: CustomEvent<TextureLoadedDetail>;
   rendered: CustomEvent<void>;
+  landingEnd: CustomEvent<void>;
   loadError: CustomEvent<{ src: string; error: Error }>;
 }

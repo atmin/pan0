@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bounds } from './archive';
+import { openSource } from './session';
+import { animatePanorama } from './animation';
 import { controls } from './controls';
 import { Renderer } from './renderer';
 import type { LoadingState, View } from './types';
@@ -7,26 +9,10 @@ import type { LoadingState, View } from './types';
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
 const sphere: Bounds = [-180, 180, -90, 90];
 
-async function loadImage(source: string | File, signal: AbortSignal) {
-  const image = new Image();
-  image.crossOrigin = 'anonymous';
-  const url = typeof source === 'string' ? source : URL.createObjectURL(source);
-  const abort = () => image.removeAttribute('src');
-  signal.addEventListener('abort', abort, { once: true });
-  try {
-    image.src = url;
-    await image.decode();
-    signal.throwIfAborted();
-    return image;
-  } finally {
-    signal.removeEventListener('abort', abort);
-    if (typeof source !== 'string') URL.revokeObjectURL(url);
-  }
-}
-
 export class PanOh extends HTMLElement {
   static observedAttributes = [
     'src',
+    'format',
     'yaw',
     'pitch',
     'zoom',
@@ -53,6 +39,32 @@ export class PanOh extends HTMLElement {
   private source?: string | File;
   private state: LoadingState = 'idle';
   private bounds = sphere;
+  private rendered = false;
+  private flight?: { pitch: number; zoom: number };
+  private stopFlight?: () => void;
+  private gestures?: ReturnType<typeof controls>;
+
+  private interrupt() {
+    if (!this.flight) return;
+    const { pitch, zoom } = this.flight;
+    this.stopFlight?.();
+    this.flight = undefined;
+    this.pitch = pitch;
+    this.zoom = zoom;
+  }
+
+  private land() {
+    if (!this.hasAttribute('landing') || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return;
+    this.stopFlight = animatePanorama(this.pitch, this.zoom, (pose) => {
+      this.flight = pose;
+      this.redraw();
+      if (!pose) {
+        this.stopFlight = undefined;
+        this.dispatchEvent(new CustomEvent('landingEnd'));
+      }
+    });
+  }
   constructor() {
     super();
     const root = this.attachShadow({ mode: 'open' });
@@ -90,13 +102,16 @@ export class PanOh extends HTMLElement {
     this.setAttribute('yaw', String(n % 360));
   }
   get pitch() {
-    return this.value('pitch', clamp(-(this.latMin + this.latMax) / 2, -89, 89), -89, 89);
+    return (
+      this.flight?.pitch ??
+      this.value('pitch', clamp(-(this.latMin + this.latMax) / 2, -89, 89), -89, 89)
+    );
   }
   set pitch(n: number) {
     this.setAttribute('pitch', String(clamp(n, -89, 89)));
   }
   get zoom() {
-    return this.value('zoom', 2, 0.525, 10);
+    return this.flight?.zoom ?? this.value('zoom', 2, 0.525, 10);
   }
   set zoom(n: number) {
     this.setAttribute('zoom', String(clamp(n, 0.525, 10)));
@@ -185,21 +200,31 @@ export class PanOh extends HTMLElement {
 
   attributeChangedCallback(name: string, previous: string | null, next: string | null) {
     if (previous === next) return;
-    if (name === 'src') {
-      this.source = next || undefined;
+    if (name === 'src' || name === 'format') {
+      this.rendered = false;
+      if (name === 'src') this.source = next || undefined;
       this.restart();
-    } else this.redraw();
+    } else {
+      if (['yaw', 'pitch', 'zoom'].includes(name)) {
+        this.gestures?.stopMotion();
+        this.stopFlight?.();
+        this.stopFlight = undefined;
+        this.flight = undefined;
+      }
+      this.redraw();
+    }
   }
 
   connectedCallback() {
     this.connection = new AbortController();
     const signal = this.connection.signal;
     this.observer.observe(this.canvas);
-    controls(this.canvas, this, signal, () => {});
+    this.gestures = controls(this.canvas, this, signal, () => this.interrupt());
     this.canvas.addEventListener(
       'webglcontextlost',
       (event) => {
         event.preventDefault();
+        this.interrupt();
         this.close();
       },
       { signal },
@@ -210,12 +235,18 @@ export class PanOh extends HTMLElement {
 
   disconnectedCallback() {
     this.connection?.abort();
+    this.connection = undefined;
     this.observer.disconnect();
     this.close();
+    this.gestures = undefined;
   }
 
   private close() {
     this.session?.abort();
+    this.gestures?.reset();
+    this.stopFlight?.();
+    this.stopFlight = undefined;
+    this.flight = undefined;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.renderer?.dispose();
@@ -224,7 +255,8 @@ export class PanOh extends HTMLElement {
   }
 
   private restart() {
-    if (!this.isConnected) return;
+    // During upgrade the parser can set attributes before connectedCallback.
+    if (!this.isConnected || !this.connection) return;
     if (this.source)
       void this.load(this.source).catch(() => {
         /* reported via loadError */
@@ -235,6 +267,7 @@ export class PanOh extends HTMLElement {
   async open(file: File) {
     this.removeAttribute('src');
     this.source = file;
+    this.rendered = false;
     if (this.isConnected) await this.load(file);
   }
 
@@ -245,19 +278,25 @@ export class PanOh extends HTMLElement {
     const { signal } = this.session;
     this.state = 'loading';
     try {
-      const image = await loadImage(source, signal);
-      signal.throwIfAborted();
-      const renderer = (this.renderer = new Renderer(this.canvas));
-      renderer.resize();
-      renderer.preview(image);
-      this.state = 'loaded';
-      renderer.draw(this.view);
-      this.dispatchEvent(
-        new CustomEvent('textureLoaded', {
-          detail: { src, width: image.width, height: image.height },
-        }),
-      );
-      if (!signal.aborted) this.dispatchEvent(new CustomEvent('rendered'));
+      const { image, archive } = await openSource(source, this.getAttribute('format'), signal);
+      const { width, height } = image;
+      try {
+        signal.throwIfAborted();
+        this.bounds = archive?.index.bounds ?? sphere;
+        const renderer = (this.renderer = new Renderer(this.canvas));
+        renderer.resize();
+        renderer.preview(image);
+        this.state = 'loaded';
+        if (!this.rendered) this.land();
+        renderer.draw(this.view);
+      } finally {
+        if (image instanceof ImageBitmap) image.close();
+      }
+      if (!this.rendered) {
+        this.rendered = true;
+        this.dispatchEvent(new CustomEvent('textureLoaded', { detail: { src, width, height } }));
+        if (!signal.aborted) this.dispatchEvent(new CustomEvent('rendered'));
+      }
     } catch (error) {
       if (signal.aborted) return;
       this.close();
