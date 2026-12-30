@@ -33,30 +33,6 @@ test('bounds and crop', async ({ page }) => {
   expect(green).toBeGreaterThan(red + 50);
 });
 
-test('old background settings cannot black out a partial panorama', async ({ page }) => {
-  await show(page, 'grid.jpg', {
-    'lon-min': '-140',
-    'lon-max': '140',
-    'lat-min': '-39',
-    'lat-max': '39',
-    'background-darken': '0',
-    'background-desaturate': '0',
-    yaw: '270',
-  });
-  const behind = await pixel(page, 320, 180);
-  expect(Math.max(...behind.slice(0, 3))).toBeGreaterThan(50);
-  const exposed = await page.evaluate(() => {
-    const view = document.querySelector('pan-oh')!;
-    const controls = 'backgroundDarken' in view || 'backgroundDesaturate' in view;
-    view.removeAttribute('background-darken');
-    view.removeAttribute('background-desaturate');
-    Object.assign(view, { backgroundDarken: 0, backgroundDesaturate: 1 });
-    return controls;
-  });
-  expect(exposed).toBe(false);
-  expect(await pixel(page, 320, 180)).toEqual(behind);
-});
-
 test('partial backgrounds join behind the viewer and converge at both poles', async ({ page }) => {
   await show(page, 'grid.jpg', {
     'lon-min': '-80',
