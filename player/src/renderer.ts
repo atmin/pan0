@@ -2,6 +2,7 @@
 import * as twgl from 'twgl.js';
 import fragment from './spherical-projection.glsl?raw';
 import vertex from './vertex.glsl?raw';
+import type { Scheduler } from './scheduler';
 import type { View } from './types';
 
 const radians = Math.PI / 180;
@@ -10,6 +11,7 @@ export class Renderer {
   readonly gl: WebGLRenderingContext;
   private readonly program: twgl.ProgramInfo;
   private readonly quad: twgl.BufferInfo;
+  scheduler?: Scheduler;
   private readonly texture: WebGLTexture;
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl', { antialias: false, depth: false, alpha: false });
@@ -46,8 +48,10 @@ export class Renderer {
     twgl.resizeCanvasToDisplaySize(this.canvas, ratio);
   }
 
-  draw(view: View) {
+  draw(view: View, refine: boolean) {
     const { gl, program, quad } = this;
+    // The preview is sufficient throughout the moving landing shot.
+    if (refine) this.scheduler?.updateView(view, this.canvas.width, this.canvas.height);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(program.program);
     twgl.setBuffersAndAttributes(gl, program, quad);
@@ -58,12 +62,19 @@ export class Renderer {
       crop: view.crop,
       background: [view.darken, view.desaturate],
       preview: this.texture,
+      ...(this.scheduler?.uniforms() ?? {
+        tiled: false,
+        atlas: this.texture,
+        lookup: this.texture,
+        geometry: [1, 1, 1, 1],
+      }),
     });
     twgl.drawBufferInfo(gl, quad, gl.TRIANGLE_STRIP);
   }
 
   dispose() {
     const gl = this.gl;
+    this.scheduler?.dispose();
     gl.deleteTexture(this.texture);
     gl.deleteBuffer(this.quad.attribs!.position.buffer!);
     gl.deleteProgram(this.program.program);

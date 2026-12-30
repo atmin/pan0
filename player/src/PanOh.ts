@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Bounds } from './archive';
+import { ImageBudget } from './budget';
+import { Scheduler } from './scheduler';
 import { openSource } from './session';
 import { animatePanorama } from './animation';
 import { controls } from './controls';
@@ -27,6 +29,7 @@ export class PanOh extends HTMLElement {
     'background-darken',
     'background-desaturate',
   ];
+  private budget = new ImageBudget();
   private canvas = document.createElement('canvas');
   private renderer?: Renderer;
   private observer = new ResizeObserver(() => {
@@ -278,25 +281,35 @@ export class PanOh extends HTMLElement {
     const { signal } = this.session;
     this.state = 'loading';
     try {
-      const { image, archive } = await openSource(source, this.getAttribute('format'), signal);
-      const { width, height } = image;
-      try {
-        signal.throwIfAborted();
-        this.bounds = archive?.index.bounds ?? sphere;
-        const renderer = (this.renderer = new Renderer(this.canvas));
-        renderer.resize();
-        renderer.preview(image);
-        this.state = 'loaded';
-        if (!this.rendered) this.land();
-        renderer.draw(this.view);
-      } finally {
-        if (image instanceof ImageBitmap) image.close();
-      }
-      if (!this.rendered) {
-        this.rendered = true;
-        this.dispatchEvent(new CustomEvent('textureLoaded', { detail: { src, width, height } }));
-        if (!signal.aborted) this.dispatchEvent(new CustomEvent('rendered'));
-      }
+      await openSource(
+        source,
+        this.getAttribute('format'),
+        signal,
+        this.budget,
+        (image, archive) => {
+          const { width, height } = image;
+          this.bounds = archive?.index.bounds ?? sphere;
+          const renderer = (this.renderer = new Renderer(this.canvas));
+          renderer.resize();
+          renderer.preview(image);
+          if (archive) {
+            renderer.scheduler = new Scheduler(renderer.gl, archive, this.budget, ({ x, y, z }) => {
+              this.redraw();
+              this.dispatchEvent(new CustomEvent('tileLoaded', { detail: { x, y, z } }));
+            });
+          }
+          this.state = 'loaded';
+          if (!this.rendered) this.land();
+          renderer.draw(this.view, !this.flight);
+          if (!this.rendered) {
+            this.rendered = true;
+            this.dispatchEvent(
+              new CustomEvent('textureLoaded', { detail: { src, width, height } }),
+            );
+            if (!signal.aborted) this.dispatchEvent(new CustomEvent('rendered'));
+          }
+        },
+      );
     } catch (error) {
       if (signal.aborted) return;
       this.close();
@@ -310,7 +323,7 @@ export class PanOh extends HTMLElement {
     if (this.frame || !this.renderer) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      this.renderer?.draw(this.view);
+      this.renderer?.draw(this.view, !this.flight);
     });
   }
 
@@ -319,7 +332,7 @@ export class PanOh extends HTMLElement {
     quality = 0.9,
   ): Promise<Blob> {
     if (!this.renderer) throw Error('No panorama loaded');
-    this.renderer.draw(this.view);
+    this.renderer.draw(this.view, !this.flight);
     return new Promise((resolve, reject) =>
       this.canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(Error('Could not capture panorama'))),

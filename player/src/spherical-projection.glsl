@@ -11,6 +11,24 @@ uniform vec4 bounds; // west, east, south, north in radians
 uniform vec4 crop;
 uniform vec2 background;
 uniform sampler2D preview;
+uniform sampler2D atlas;
+uniform sampler2D lookup;
+uniform bool tiled;
+uniform vec4 geometry; // level width/height, tile edge, atlas edge
+
+vec4 sampleWithTiles(vec2 uv) {
+    vec2 dimensions = geometry.xy;
+    float tile = geometry.z;
+    vec2 pixel = uv * dimensions;
+    vec2 grid = ceil(dimensions / tile);
+    vec2 cell = min(floor(pixel/tile), grid-1.0);
+    vec3 slot = texture2D(lookup, (cell + 0.5) / grid).rgb;
+    if(slot.b < 0.5) return texture2D(preview, uv);
+    vec2 limit = min(vec2(tile), dimensions - cell*tile);
+    vec2 local = clamp(pixel - cell*tile, vec2(0.5), limit - 0.5);
+    vec2 start = floor(slot.rg*255.0 + 0.5) * tile;
+    return texture2D(atlas, (start + local) / geometry.w);
+}
 
 // Blend stereographic and perspective views through the landing transition.
 vec2 project(vec2 p) {
@@ -32,7 +50,7 @@ vec2 project(vec2 p) {
 void main() {
     vec2 uv = project(screen);
     vec2 clamped = clamp(uv, crop.xz, crop.yw);
-    vec4 colour = texture2D(preview, clamped);
+    vec4 colour = tiled ? sampleWithTiles(clamped) : texture2D(preview, clamped);
     float edge = smoothstep(0.0, 0.05, length(uv-clamped));
     if (edge > 0.0) {
         vec3 blurred = vec3(0.0);

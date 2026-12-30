@@ -108,3 +108,31 @@ test('upgrading static HTML reads the prefix once', async ({ page, host }) => {
   await expect(page.locator('pan-oh')).toHaveJSProperty('loadingState', 'loaded');
   expect(probes).toHaveLength(1);
 });
+
+test('landing displays the preview alone and requests detail after arrival', async ({
+  page,
+  host,
+}) => {
+  await setup(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => {
+    let landed = false;
+    const fetchRange = window.fetch;
+    window.fetch = (url, init) => {
+      // The preview fits inside the prefix in this fixture.
+      const range = new Headers(init?.headers).get('range');
+      if (!landed && range && range !== 'bytes=0-16383') document.body.dataset.early = range;
+      return fetchRange(url, init);
+    };
+    document.addEventListener('landingEnd', () => (landed = true), true);
+    document.addEventListener(
+      'tileLoaded',
+      () => (document.body.dataset.detail = landed ? 'landed' : 'early'),
+      true,
+    );
+  });
+  await show(page, host.url, { landing: '', zoom: '8' });
+  await expect(page.locator('body')).toHaveAttribute('data-detail', 'landed');
+  expect(await page.locator('body').getAttribute('data-early')).toBeNull();
+  expect(host.requests.length).toBeGreaterThan(1);
+});

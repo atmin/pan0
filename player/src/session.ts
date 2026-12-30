@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { ImageBudget } from './budget';
 import { openArchive, type Archive } from './archive';
 import { HttpSource, FileSource } from './bytes';
 
@@ -19,24 +20,27 @@ async function loadImage(source: string | File, signal: AbortSignal) {
   }
 }
 
-export interface SourceImage {
-  image: HTMLImageElement | ImageBitmap;
-  archive?: Archive;
-}
-
 export async function openSource(
   source: string | File,
   format: string | null,
   signal: AbortSignal,
-): Promise<SourceImage> {
+  budget: ImageBudget,
+  ready: (image: HTMLImageElement | ImageBitmap, archive?: Archive) => void,
+) {
   const path =
     typeof source === 'string' ? new URL(source, document.baseURI).pathname : source.name;
-  if (format !== 'pano' && !/\.pano\.zip$/i.test(path))
-    return { image: await loadImage(source, signal) };
+  if (format !== 'pano' && !/\.pano\.zip$/i.test(path)) {
+    const image = await loadImage(source, signal);
+    signal.throwIfAborted();
+    ready(image);
+    return;
+  }
   const bytes = typeof source === 'string' ? new HttpSource(source) : new FileSource(source);
-  const archive = await openArchive(bytes, signal);
-  const preview = await archive.readPreview(signal);
-  signal.throwIfAborted();
-  const image = await createImageBitmap(new Blob([preview], { type: 'image/jpeg' }));
-  return { image, archive };
+  const archive = await budget.read(signal, () => openArchive(bytes, signal));
+  await budget.withImage(
+    archive.index.preview.record[1],
+    signal,
+    () => archive.readPreview(signal),
+    (image) => ready(image, archive),
+  );
 }
