@@ -1,0 +1,11 @@
+.DS_Store
+.env
+.env.*
+/pan0
+/bin/
+dist/
+node_modules/
+playwright-report/
+test-results/
+*.tsbuildinfo
+__pycache__/
