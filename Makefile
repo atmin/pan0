@@ -2,9 +2,9 @@
 export CGO_ENABLED := 0
 
 .PHONY: check check-project check-go cli dependencies player check-player \
-        example testhost testgrid smoke large-check serve
+        example testhost testgrid smoke large-check serve dist check-dist
 
-check: check-project check-go check-player smoke
+check: check-project check-go check-player smoke check-dist
 
 check-project:
 	./scripts/check-project.sh
@@ -51,3 +51,10 @@ large-check: cli testgrid
 PORT ?= 8080
 serve: example testhost
 	bin/testhost -port $(PORT)
+
+BUNDLE = bin/pan0-$(shell go env GOOS)-$(shell go env GOARCH).zip
+dist: example
+	python3 scripts/bundle.py "$(BUNDLE)"
+
+check-dist: dist
+	./scripts/check-dist.sh "$(BUNDLE)"
