@@ -1,0 +1,226 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111a20">
+  <link rel="icon" href="data:,">
+  <title>Alpine Lake · Pan0</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      --edge: clamp(20px, 3.2vw, 56px);
+      --accent: #c3f6da;
+      --glass: rgb(12 22 25 / 68%);
+    }
+    * { box-sizing: border-box }
+    body { margin: 0; background: #10191c; color: white; overflow: hidden }
+    pan-oh, .shade, .drop { display: block; position: fixed; inset: 0; width: 100%; height: 100% }
+    .shade {
+      background: linear-gradient(180deg, #04111966, transparent 19%, transparent 62%, #020b10a6);
+      pointer-events: none;
+    }
+    h1, p { margin: 0 }
+    svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+    button, a {
+      display: inline-flex; gap: 9px; align-items: center; justify-content: center;
+      border: 0; cursor: pointer; color: inherit; background: transparent; text-decoration: none;
+      transition: background .16s ease, color .16s ease; font: 600 14px/1 system-ui, sans-serif;
+      border-radius: 100px; height: 44px; padding: 0 16px;
+    }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+    button:active { transform: scale(.96) }
+    button:hover, a:hover { background: #ffffff24 }
+    .light { color: #141d20; background: white; padding: 0 19px }
+    .light:hover { background: var(--accent) }
+    header, footer {
+      display: flex; align-items: center; position: fixed;
+      left: max(var(--edge), env(safe-area-inset-left)); right: max(var(--edge), env(safe-area-inset-right));
+      pointer-events: none;
+    }
+    header { top: max(24px, env(safe-area-inset-top)); gap: 12px }
+    header > :is(button,a), .controls, #sample { pointer-events: auto }
+    .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; font-size: 30px; line-height: 1; font-weight: 730; letter-spacing: -.065em }
+    .brand svg { width: 35px; height: 35px; color: var(--accent) }
+    .source { text-shadow: 0 1px 5px #15212b55 }
+    footer { bottom: max(32px, env(safe-area-inset-bottom)); justify-content: space-between; gap: 24px }
+    .caption { max-width: calc(50% - 165px); text-shadow: 0 2px 12px #07121950 }
+    h1 { font-size: clamp(26px, 2.9vw, 42px); font-weight: 560; line-height: 1.13; letter-spacing: -.044em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+    #metadata, .guide { font-size: 14px; font-weight: 500; letter-spacing: .005em; color: #ffffffdd }
+    #metadata { margin-top: 7px; font-variant-numeric: tabular-nums }
+    .guide { display: flex; align-items: center; gap: 9px }
+    .glass { background: var(--glass); backdrop-filter: blur(18px); border: 1px solid #ffffff3d; box-shadow: 0 4px 20px #0002 }
+    .controls { display: flex; gap: 2px; padding: 5px; align-items: center; border-radius: 40px; position: absolute; left: 50%; transform: translateX(-50%) }
+    .controls button { width: 44px; padding: 0 }
+    .divider { height: 20px; width: 1px; margin: 0 6px; background: #ffffff45 }
+    #sample { margin-top: 10px; height: 32px; font-size: 13px; padding: 0; color: var(--accent) }
+    #sample:hover { background: transparent; text-decoration: underline }
+    .message {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); text-align: center;
+      width: max-content; max-width: 88%; padding: 12px 18px; border-radius: 22px; font-size: 14px;
+      pointer-events: none;
+    }
+    .drop { display: grid; place-items: center; background: #0e1a20c7; color: var(--accent); font-size: clamp(18px, 3vw, 32px); outline: 2px dashed; outline-offset: -24px; pointer-events: none }
+    [hidden] { display: none !important }
+    @media (max-width: 820px), (pointer: coarse) { .guide { display: none } }
+    @media (max-width: 700px) {
+      header { gap: 7px; top: max(16px, env(safe-area-inset-top)) }
+      .brand { font-size: 26px; gap: 7px }
+      .brand svg { width: 30px; height: 30px }
+      .light { padding: 0 15px }
+      .source { width: 44px; padding: 0 }
+      .source span { display: none }
+      .caption { max-width: 100%; text-align: center }
+      footer { flex-direction: column; bottom: max(22px, env(safe-area-inset-bottom)); gap: 20px }
+      .controls { position: static; transform: none }
+      #metadata { font-size: 13px; margin-top: 4px }
+      .shade { background: linear-gradient(180deg, #04111977, transparent 22%, transparent 54%, #020b10bf) }
+    }
+    @media (max-height: 480px) {
+      header { top: max(12px, env(safe-area-inset-top)) }
+      footer { bottom: max(12px, env(safe-area-inset-bottom)); flex-direction: row }
+      .caption { max-width: 40%; text-align: left }
+      h1 { font-size: 20px }
+      #metadata, .guide { display: none }
+      .controls { position: static; transform: none }
+    }
+  </style>
+</head>
+<body>
+  <pan-oh id="viewer" src="./alpine.pano.zip" yaw="90" pitch="-1" zoom="2.75" landing></pan-oh>
+  <div class="shade"></div>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <path d="M3 9Q18 15 33 9V27Q18 21 3 27Z" stroke-width="2.4"/>
+        <path d="M3 22 11 16 17 20 24 14 33 21" stroke-width="2.1"/>
+        <path d="M13 5Q18 3 23 5M13 31Q18 33 23 31"/>
+      </svg>
+      pan0
+    </div>
+    <a class="source" href="./pan0-source.zip" download aria-label="Download source code" title="Download source code">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+      <span>Source code</span>
+    </a>
+    <input id="open-file" type="file" accept=".pano.zip,.zip,image/jpeg,image/avif" hidden>
+    <button class="light" id="open">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M3 18l2-7h17l-2.2 7.6A2 2 0 0 1 18 20H5a2 2 0 0 1-2-2Z"/></svg>
+      Open file
+    </button>
+  </header>
+  <footer>
+    <div class="caption">
+      <h1 id="name">Alpine Lake</h1>
+      <p id="metadata">360° &nbsp;·&nbsp; 8192 × 4096</p>
+      <button id="sample" hidden>Back to Alpine Lake</button>
+    </div>
+    <div class="controls glass" role="group" aria-label="View controls">
+      <button id="zoom-out" title="Zoom out" aria-label="Zoom out">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg>
+      </button>
+      <button id="zoom-in" title="Zoom in" aria-label="Zoom in">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg>
+      </button>
+      <span class="divider"></span>
+      <button id="reset" title="Reset view" aria-label="Reset view">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10A8.6 8.6 0 1 1 4 15M3.5 4v6H10"/></svg>
+      </button>
+      <button id="expand" title="Enter fullscreen" aria-label="Enter fullscreen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+      </button>
+    </div>
+    <p class="guide">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20m-5-5 5 5-5 5M7 7l-5 5 5 5"/></svg>
+      Drag to explore
+    </p>
+  </footer>
+  <p id="status" role="status" class="message glass">Loading panorama…</p>
+  <div class="drop" hidden>Drop a panorama to open it</div>
+
+  <script type="module">
+    import './pan-oh.js';
+
+    const el = id => document.getElementById(id);
+    const viewer = el('viewer');
+    const drop = document.querySelector('.drop');
+    const status = el('status');
+    const picker = el('open-file');
+    const sampleYaw = () => matchMedia('(max-aspect-ratio: 2/3)').matches ? 87 : 90;
+    viewer.yaw = sampleYaw();
+    let opening = 0;
+
+    function message(text) {
+      status.hidden = !text;
+      status.textContent = text;
+    }
+    viewer.addEventListener('rendered', () => message(''));
+    viewer.addEventListener('loadError', ({detail}) => message(detail.error.message));
+    el('open').onclick = () => picker.click();
+    el('sample').onclick = () => location.reload();
+    el('zoom-in').onclick = () => viewer.zoom *= 1.25;
+    el('zoom-out').onclick = () => viewer.zoom /= 1.25;
+    function resetView() {
+      if (el('sample').hidden) {
+        viewer.yaw = sampleYaw();
+        viewer.pitch = -1;
+        viewer.zoom = 2.75;
+      } else {
+        for (const key of ['yaw', 'pitch', 'zoom']) viewer.removeAttribute(key);
+      }
+    }
+    el('reset').onclick = resetView;
+
+    async function open(file) {
+      if (!file) return;
+      if (!/\.(zip|jpe?g|avif)$/i.test(file.name)) {
+        message('Choose a .pano.zip, JPEG or AVIF file.');
+        return;
+      }
+      const attempt = ++opening;
+      el('name').textContent = file.name.replace(/(\.pano\.zip|\.zip|\.jpe?g|\.avif)$/i, '');
+      document.title = el('name').textContent + ' · Pan0';
+      el('metadata').textContent = 'Local file  ·  ' + (file.size / 1048576).toFixed(1) + ' MiB';
+      el('sample').hidden = false;
+      // Clear the old source before changing how the player interprets it.
+      viewer.src = '';
+      if (/\.zip$/i.test(file.name)) viewer.setAttribute('format', 'pano');
+      else viewer.removeAttribute('format');
+      viewer.removeAttribute('landing');
+      resetView();
+      message('Opening local file…');
+      try {
+        await viewer.open(file);
+      } catch (error) {
+        if (attempt === opening) message(error.message);
+      }
+    }
+    picker.onchange = () => {
+      open(picker.files[0]);
+      picker.value = '';
+    };
+    window.ondragover = event => {
+      event.preventDefault();
+      drop.hidden = !event.dataTransfer.types.includes('Files');
+    };
+    window.ondragleave = event => { if (!event.relatedTarget) drop.hidden = true; };
+    window.ondrop = event => {
+      event.preventDefault();
+      drop.hidden = true;
+      open(event.dataTransfer.files[0]);
+    };
+
+    const expand = el('expand');
+    expand.hidden = !document.fullscreenEnabled;
+    expand.onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    document.onfullscreenchange = () => {
+      expand.title = document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen';
+      expand.setAttribute('aria-label', expand.title);
+      expand.querySelector('path').setAttribute('d', document.fullscreenElement
+        ? 'M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5'
+        : 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5');
+    };
+  </script>
+</body>
+</html>
