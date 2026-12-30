@@ -9,8 +9,6 @@ export interface Camera {
 export interface View extends Camera {
   bounds: Bounds;
   crop: [left: number, right: number, top: number, bottom: number];
-  darken: number;
-  desaturate: number;
 }
 export interface TextureLoadedDetail {
   width: number;

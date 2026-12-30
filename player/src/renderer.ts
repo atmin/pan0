@@ -95,7 +95,6 @@ export class Renderer {
       camera: [view.yaw * radians, view.pitch * radians, view.zoom],
       bounds: view.bounds.map((n) => n * radians),
       crop: view.crop,
-      background: [view.darken, view.desaturate],
       preview: this.texture,
       backdrop: this.backdrop(view),
       ...(this.scheduler?.uniforms() ?? {

@@ -10,8 +10,6 @@ const base: View = {
   zoom: 8,
   bounds: [-180, 180, -90, 90],
   crop: [0, 1, 0, 1],
-  darken: 0.7,
-  desaturate: 0.5,
 };
 function fake(w: number, h: number): Index {
   const index: Index = {

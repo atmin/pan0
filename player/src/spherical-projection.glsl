@@ -9,7 +9,6 @@ uniform vec2 viewport;
 uniform vec3 camera;
 uniform vec4 bounds; // west, east, south, north in radians
 uniform vec4 crop;
-uniform vec2 background;
 uniform sampler2D preview;
 uniform sampler2D backdrop;
 uniform sampler2D atlas;
@@ -79,6 +78,6 @@ void main() {
         fill = mix(boundary, fill, smoothstep(0.0, feather, outside));
     }
     float gray = dot(fill, vec3(0.299, 0.587, 0.114));
-    vec3 shade = mix(fill, vec3(gray), background.y) * background.x;
+    vec3 shade = mix(fill, vec3(gray), 0.3) * 0.8;
     gl_FragColor = vec4(mix(fill, shade, smoothstep(0.0, radians(30.0), separation)), 1.0);
 }

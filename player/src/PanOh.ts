@@ -26,8 +26,6 @@ export class PanOh extends HTMLElement {
     'crop-right',
     'crop-top',
     'crop-bottom',
-    'background-darken',
-    'background-desaturate',
   ];
   private budget = new ImageBudget();
   private canvas = document.createElement('canvas');
@@ -170,18 +168,6 @@ export class PanOh extends HTMLElement {
   set cropBottom(n: number) {
     this.setAttribute('crop-bottom', String(n));
   }
-  get backgroundDarken() {
-    return this.value('background-darken', 0.7, 0, 1);
-  }
-  set backgroundDarken(n: number) {
-    this.setAttribute('background-darken', String(n));
-  }
-  get backgroundDesaturate() {
-    return this.value('background-desaturate', 0.5, 0, 1);
-  }
-  set backgroundDesaturate(n: number) {
-    this.setAttribute('background-desaturate', String(n));
-  }
 
   private get view(): View {
     const bounds: Bounds = [this.lonMin, this.lonMax, this.latMin, this.latMax];
@@ -196,8 +182,6 @@ export class PanOh extends HTMLElement {
         this.cropTop,
         Math.max(this.cropTop, this.cropBottom),
       ],
-      darken: this.backgroundDarken,
-      desaturate: this.backgroundDesaturate,
     };
   }
 

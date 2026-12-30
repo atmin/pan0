@@ -80,7 +80,8 @@ A plain JPEG or browser-supported AVIF loads as one texture. Use an archive for 
 | `yaw`, `pitch`, `zoom` | Set the pose as attributes or numeric properties. The initial pose centres the bounds at zoom 2. A full sphere starts at yaw 90° and pitch 0°. |
 | `lon-min`, `lon-max`, `lat-min`, `lat-max` | Override the archive bounds in degrees. |
 | `crop-left`, `crop-right`, `crop-top`, `crop-bottom` | Display limits from 0 to 1. |
-| `background-darken`, `background-desaturate` | Adjust the scene outside the crop. |
+
+The player preserves detail inside the crop. Beyond the crop or panorama bounds, it extends the edge colours with progressively stronger blur.
 
 ```js
 const view = document.querySelector('pan-oh')
