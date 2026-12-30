@@ -4,6 +4,29 @@ import { setup, show, pixel } from './viewer';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
+test('ZIP detail leaves the same background as its whole preview', async ({ page, host }) => {
+  await setup(page);
+  // Look across the western edge with both the photo and the gap visible.
+  await show(page, 'grid.jpg', {
+    'lon-min': '-140',
+    'lon-max': '100',
+    'lat-min': '-50',
+    'lat-max': '70',
+    yaw: '230',
+    pitch: '-10',
+    zoom: '8',
+  });
+  const outside = await pixel(page, 540, 130);
+  await page.evaluate(async (src) => {
+    const view = document.querySelector('pan-oh')!;
+    const tile = new Promise((resolve) => view.addEventListener('tileLoaded', resolve, { once: true }));
+    view.src = src;
+    await tile;
+  }, host.url);
+  const detailed = await pixel(page, 540, 130);
+  detailed.forEach((value, i) => expect(Math.abs(value - outside[i])).toBeLessThan(3));
+});
+
 test('idle convergence and rapid reversal preserve pose', async ({ page, host }) => {
   await setup(page);
   await page.evaluate(() => {

@@ -2,6 +2,7 @@
 import * as twgl from 'twgl.js';
 import fragment from './spherical-projection.glsl?raw';
 import vertex from './vertex.glsl?raw';
+import { background, thumbnail } from './background';
 import type { Scheduler } from './scheduler';
 import type { View } from './types';
 
@@ -13,6 +14,9 @@ export class Renderer {
   private readonly quad: twgl.BufferInfo;
   scheduler?: Scheduler;
   private readonly texture: WebGLTexture;
+  private source!: HTMLCanvasElement;
+  private fill?: WebGLTexture;
+  private coverage?: View;
   constructor(private canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl', { antialias: false, depth: false, alpha: false });
     if (!gl) throw Error('WebGL is unavailable');
@@ -39,6 +43,37 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     if (gl.getError() !== gl.NO_ERROR) throw Error('Unable to upload the panorama preview');
+    this.source = thumbnail(image);
+    this.coverage = undefined;
+  }
+
+  private backdrop(view: View) {
+    const { bounds, crop } = view;
+    const previous = this.coverage;
+    if (previous && bounds.every((b, i) => b === previous.bounds[i] && crop[i] === previous.crop[i]))
+      return this.fill ?? this.texture;
+    this.coverage = view;
+    if (
+      bounds[1] - bounds[0] === 360 && bounds[3] - bounds[2] === 180 &&
+      crop[1] - crop[0] === 1 && crop[3] - crop[2] === 1
+    ) {
+      if (this.fill) this.gl.deleteTexture(this.fill);
+      this.fill = undefined;
+      return this.texture;
+    }
+    const gl = this.gl;
+    const fill = this.fill ?? gl.createTexture();
+    if (!fill) throw Error('Cannot allocate panorama background');
+    this.fill = fill;
+    gl.bindTexture(gl.TEXTURE_2D, fill);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const pixels = background(this.source, view);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (gl.getError() !== gl.NO_ERROR) throw Error('Unable to upload the panorama background');
+    return fill;
   }
 
   resize() {
@@ -62,6 +97,7 @@ export class Renderer {
       crop: view.crop,
       background: [view.darken, view.desaturate],
       preview: this.texture,
+      backdrop: this.backdrop(view),
       ...(this.scheduler?.uniforms() ?? {
         tiled: false,
         atlas: this.texture,
@@ -76,6 +112,7 @@ export class Renderer {
     const gl = this.gl;
     this.scheduler?.dispose();
     gl.deleteTexture(this.texture);
+    if (this.fill) gl.deleteTexture(this.fill);
     gl.deleteBuffer(this.quad.attribs!.position.buffer!);
     gl.deleteProgram(this.program.program);
   }

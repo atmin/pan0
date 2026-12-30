@@ -34,6 +34,58 @@ test('bounds and crop', async ({ page }) => {
   expect((await pixel(page))[0]).toBeLessThan(80);
 });
 
+test('partial backgrounds join behind the viewer and converge at both poles', async ({ page }) => {
+  await show(page, 'grid.jpg', {
+    'lon-min': '-80',
+    'lon-max': '80',
+    'lat-min': '-30',
+    'lat-max': '30',
+    'background-darken': '1',
+    'background-desaturate': '0',
+    yaw: '270',
+  });
+  const view = page.locator('pan-oh');
+  // The left and right edges of the photograph have different colours.
+  const difference = (a: number[], b: number[]) =>
+    Math.max(...a.map((value, i) => Math.abs(value - b[i])));
+  const sky = await pixel(page, 319, 90);
+  expect(difference(sky, await pixel(page, 321, 90))).toBeLessThan(6);
+  expect(difference(sky, await pixel(page, 319, 270))).toBeGreaterThan(20);
+  for (const pitch of [-89, 89]) {
+    await view.evaluate((v, pitch) => v.setAttribute('pitch', String(pitch)), pitch);
+    expect(difference(await pixel(page, 312, 180), await pixel(page, 328, 180))).toBeLessThan(6);
+  }
+});
+
+test('only the missing ground progressively loses fine detail', async ({ page }) => {
+  const stripes = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillRect(0, 0, 640, 240);
+    ctx.fillStyle = 'white';
+    for (let x = 0; x < 640; x += 64) ctx.fillRect(x, 0, 32, 240);
+    return canvas.toDataURL();
+  });
+  await show(page, stripes, {
+    'lon-min': '-80',
+    'lon-max': '80',
+    'lat-min': '-30',
+    'lat-max': '30',
+    'background-darken': '1',
+    pitch: '30',
+  });
+  // The bottom edge crosses the centre of the frame at y=180.
+  const contrast = async (y: number) =>
+    (await pixel(page, 339, y))[0] - (await pixel(page, 301, y))[0];
+  expect(await contrast(170)).toBeGreaterThan(245);
+  const near = await contrast(196);
+  expect(near).toBeGreaterThan(80);
+  expect(near).toBeLessThan(240);
+  expect(Math.abs(await contrast(270))).toBeLessThan(15);
+});
+
 // Synthetic fixture: convert the partial ZIP preview with sips -s format avif.
 test('AVIF preview', async ({ page }) => {
   await show(page, 'grid.avif');

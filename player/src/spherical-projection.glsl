@@ -11,6 +11,7 @@ uniform vec4 bounds; // west, east, south, north in radians
 uniform vec4 crop;
 uniform vec2 background;
 uniform sampler2D preview;
+uniform sampler2D backdrop;
 uniform sampler2D atlas;
 uniform sampler2D lookup;
 uniform bool tiled;
@@ -43,27 +44,41 @@ vec2 project(vec2 p) {
     float cp = cos(camera.y), sp = sin(camera.y);
     d.yz = mat2(cp, sp, -sp, cp) * d.yz;
     d.xz = mat2(cy, -sy, sy, cy) * d.xz;
-    vec2 angles = vec2(atan(d.z, d.x), asin(clamp(d.y, -1.0, 1.0)));
-    return (bounds.yw - angles) / (bounds.yw - bounds.xz);
+    return vec2(atan(d.z, d.x), asin(clamp(d.y, -1.0, 1.0)));
 }
 
 void main() {
-    vec2 uv = project(screen);
-    vec2 clamped = clamp(uv, crop.xz, crop.yw);
-    vec4 colour = tiled ? sampleWithTiles(clamped) : texture2D(preview, clamped);
-    float edge = smoothstep(0.0, 0.05, length(uv-clamped));
-    if (edge > 0.0) {
-        vec3 blurred = vec3(0.0);
-        for (int i = -1; i <= 1; i++) {
-            for (int j = -1; j <= 1; j++) {
-                vec2 at = clamp(clamped + 0.012 * vec2(float(i),float(j)), crop.xz, crop.yw);
-                blurred += texture2D(preview, at).rgb;
-            }
-        }
-        blurred /= 9.0;
-        float gray = dot(blurred,vec3(0.299,0.587,0.114));
-        vec3 shade = mix(blurred,vec3(gray),background.y)*background.x;
-        colour.rgb = mix(colour.rgb,shade,edge);
+    vec2 angles = project(screen);
+    vec2 span = bounds.yw - bounds.xz;
+    vec2 uv = (bounds.yw - angles) / span;
+    vec2 edge = clamp(uv, crop.xz, crop.yw);
+    if (all(equal(uv, edge))) {
+        gl_FragColor = tiled ? sampleWithTiles(uv) : texture2D(preview, uv);
+        return;
     }
-    gl_FragColor = colour;
+
+    // The background starts at the crop's eastern edge and wraps once.
+    // Measure the shorter way around the gap, even for an off-centre crop.
+    const float turn = 6.28318530718;
+    float x = mod(bounds.y - angles.x - crop.x * span.x, turn);
+    float width = (crop.y - crop.x) * span.x;
+    float dx = max(0.0, min(x - width, turn - x));
+    if (x > width) edge.x = x - width < turn - x ? crop.y : crop.x;
+    float dy = (edge.y - uv.y) * span.y;
+    float separation = length(vec2(dx * cos(angles.y), dy));
+    vec2 at = vec2(x / turn, 0.5 - angles.y * (2.0 / turn));
+    vec3 fill = texture2D(backdrop, at).rgb;
+
+    // Join the exact edge over the first fraction of a degree. Colour
+    // grading falls off much more slowly so the sky has no dark rim.
+    float feather = radians(0.15);
+    if (dx > 0.0) feather = min(feather, 0.5 * (turn - width));
+    float outside = length(vec2(dx, dy));
+    if (outside < feather) {
+        vec3 boundary = texture2D(preview, edge).rgb;
+        fill = mix(boundary, fill, smoothstep(0.0, feather, outside));
+    }
+    float gray = dot(fill, vec3(0.299, 0.587, 0.114));
+    vec3 shade = mix(fill, vec3(gray), background.y) * background.x;
+    gl_FragColor = vec4(mix(fill, shade, smoothstep(0.0, radians(30.0), separation)), 1.0);
 }
